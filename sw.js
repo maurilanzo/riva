@@ -1,11 +1,11 @@
 // Only the application shell belongs here. Video URLs and credentials never enter this cache.
 const prefix = 'riva-shell-' + self.registration.scope + '-';
-const version = prefix + '2';
+const version = prefix + '3';
 const assets = [
   './','index.html','app.js','style.css','download.js','icon.png','manifest.webmanifest',
   'hls.min.js','mediabunny.min.mjs','core/catalog.js','core/media.js','core/options.js',
-  'core/library.js','core/queue.js','playlist/','playlist/index.html','playlist/playlist.js',
-  'playlist/preferito.txt'
+  'core/library.js','core/queue.js','playlist/','playlist/index.html','playlist/playlist.js?v=3',
+  'playlist/preferito.txt?v=3'
 ].map(path => new URL(path,self.registration.scope).href);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(version).then(cache => cache.addAll(assets)));

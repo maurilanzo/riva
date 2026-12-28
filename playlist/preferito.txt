@@ -10,9 +10,13 @@ javascript:void(async function rivaLink() {
   };
 
   const page = location.pathname.match(/^\/it\/(watch|iframe)\/(\d+)\/?$/);
-  if (location.protocol === 'https:' && page) {
+  const watching = /^\/titles\/\d+(?:-[^/]+)?\/watching\/?$/i.test(location.pathname);
+  if (location.protocol === 'https:' && (page || watching)) {
+    const findPlayer = doc => [...doc.querySelectorAll('iframe[src]')].find(item => valid(item.src, 'embed'));
+    const visible = findPlayer(document);
+    if (visible) return location.assign(visible.src);
     let doc = document;
-    if (page[1] === 'watch') {
+    if (page?.[1] === 'watch') {
       try {
         const url = new URL('/it/iframe/' + page[2], location.origin);
         const res = await fetch(url, {mode:'same-origin', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(8000)});
@@ -24,12 +28,20 @@ javascript:void(async function rivaLink() {
         return alert('Player non disponibile. Riprova dalla pagina Riva Link.');
       }
     }
-    const frame = [...doc.querySelectorAll('iframe[src]')].find(item => valid(item.src, 'embed'));
+    const frame = findPlayer(doc);
+    if (!frame && (watching || page?.[1] === 'iframe')) {
+      const hosts = [...doc.querySelectorAll('iframe[src]')].map(item => {
+        try { return new URL(item.src).hostname; } catch { return ''; }
+      }).filter(Boolean);
+      return alert(hosts.length
+        ? 'Player VixCloud non trovato. Domini dei riquadri presenti: ' + [...new Set(hosts)].slice(0,5).join(', ')
+        : 'Player non rilevato. Premi Play, attendi che il video inizi e riprova Riva Link.');
+    }
     if (!frame) return alert('Player non disponibile su questa pagina.');
     location.assign(frame.src);
     return;
   }
-  if (!valid(location.href, 'embed')) return alert('Apri prima il player dalla pagina Riva Link.');
+  if (!valid(location.href, 'embed')) return alert('Pagina non riconosciuta. Usa Riva Link nella scheda del film o del player VixCloud.');
   const video = document.querySelector('video');
   const resources = performance.getEntriesByType('resource').map(entry => entry.name);
   let playlist = [video?.currentSrc, video?.src, ...resources].find(url => valid(url, 'playlist'));

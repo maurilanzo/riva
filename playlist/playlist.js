@@ -54,11 +54,15 @@ resolve.onclick = async () => {
   update();
   let player;
   let frame;
+  let watching = false;
   try {
     const url = new URL(address.value.trim());
     if (url.protocol !== 'https:' || url.username || url.password) throw Error();
     const movie = url.pathname.match(/^\/it\/(?:watch|iframe)\/(\d+)\/?$/);
-    if (movie) {
+    watching = /^\/titles\/\d+(?:-[^/]+)?\/watching\/?$/i.test(url.pathname);
+    if (watching) {
+      frame = url;
+    } else if (movie) {
       frame = new URL('/it/iframe/' + movie[1], url.origin);
     } else if (url.pathname.startsWith('/playlist/')) {
       offerCopy(playerUrl(url, 'playlist'), 'Copia link del video');
@@ -79,8 +83,13 @@ resolve.onclick = async () => {
   try {
     if (frame) {
       const page = await documentAt(frame, signal);
-      const src = page.querySelector('iframe[src]')?.getAttribute('src');
-      player = playerUrl(new URL(src, frame), 'embed');
+      for (const element of page.querySelectorAll('iframe[src]')) {
+        try {
+          player = playerUrl(new URL(element.getAttribute('src'), frame), 'embed');
+          break;
+        } catch { /* Ignore unrelated frames. */ }
+      }
+      if (!player) throw Error();
     }
     const embed = await documentAt(player, signal);
     const src = embed.querySelector('video[src], video source[src]')?.getAttribute('src');
@@ -92,8 +101,13 @@ resolve.onclick = async () => {
     if (signal.aborted) return;
     if (player) offerCopy(player, 'Copia link del player');
     openPlayer.href = (player || frame).href;
+    openPlayer.textContent = watching && !player ? 'Apri la pagina del film' : 'Apri il player';
     openPlayer.hidden = false;
     setup.open = true;
+    if (watching && !player) {
+      statusText.textContent = 'Player non rilevato da qui. Apri la pagina del film, avvia il video e seleziona il preferito Riva Link in quella scheda.';
+      return;
+    }
     statusText.textContent = player
       ? 'Apri il player e seleziona il preferito Riva Link per copiare il link del video.'
       : 'Il sito impedisce la lettura automatica. Apri il player e usa il preferito Riva Link due volte. La prima apre il video, la seconda ne copia il link.';
@@ -122,7 +136,7 @@ const copy = document.querySelector('#copy');
 async function loadBookmark() {
   copy.disabled = true;
   try {
-    const response = await fetch('preferito.txt', {signal:AbortSignal.timeout(8000)});
+    const response = await fetch('preferito.txt?v=3', {signal:AbortSignal.timeout(8000)});
     if (!response.ok) throw Error();
     const source = (await response.text()).trim().replace(/\s+/g,' ');
     if (!source.startsWith('javascript:void(async function rivaLink()')) throw Error();
