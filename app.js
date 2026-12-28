@@ -1,3 +1,5 @@
+import {options} from './core/options.js';
+import {filename} from './core/media.js';
 import {downloads} from './download.js';
 const get = selector => document.querySelector(selector);
 let player;
@@ -20,7 +22,8 @@ async function clearPreview() {
   save.hidden = video.hidden = get('#clear').hidden = true;
   lastFile = false;
 }
-function preview(file) {
+function preview(file, job) {
+  save.download = job.name || filename(job.title,job.url,job.sample);
   save.href = video.src = URL.createObjectURL(file);
   lastFile = true;
   save.hidden = video.hidden = get('#clear').hidden = false;
@@ -83,7 +86,12 @@ async function withVideo(action) {
   return action(stream);
 }
 
-const manager = downloads({get, showSearch, setBusy, clearPreview, preview});
+const settings = options(get);
+get('#analyze').onclick = () => withVideo(async url => {
+  setBusy(true);
+  try { await settings.analyze(url); } finally { setBusy(false); }
+});
+const manager = downloads({get, showSearch, setBusy, clearPreview, preview, settings});
 get('#sample').onclick = () => withVideo(url => manager.start(true, url));
 get('#full').onclick = () => withVideo(url => manager.start(false, url));
 
@@ -102,16 +110,20 @@ get('#link').onclick = () => {
     clearPreview();
     get('#title').textContent = message.textContent = get('#url').value = '';
     get('#direct').hidden = false;
+    settings.reset();
+    get('#name').value = '';
   }
   showSearch(false);
 };
 function setBusy(busy) {
-  for (const control of document.querySelectorAll('nav button, #url, #paste, #watch, #full, #sample')) {
+  for (const control of document.querySelectorAll('nav button, #name, #quality, #language, #analyze, #url, #paste, #watch, #full, #sample')) {
     control.disabled = busy;
   }
 }
 
 get('#url').oninput = () => {
+  settings.reset();
+  get('#name').value = '';
   clearPreview();
   message.textContent = '';
 };
@@ -277,7 +289,8 @@ get('form').onsubmit = async event => {
           if (!url?.startsWith('https://')) throw Error();
           clearPreview();
           get('#url').value = url;
-          get('#title').textContent = item.name;
+          settings.reset();
+          get('#name').value = get('#title').textContent = item.name;
           get('#direct').hidden = true;
           message.textContent = info.textContent = '';
           showSearch(false);

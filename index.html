@@ -34,6 +34,13 @@
 <div class="field"><input type="url" autocomplete="off" id="url" placeholder="https://…" spellcheck="false"><button id="paste">Incolla</button></div>
 </div>
 <h2 id="title"></h2>
+<label for="name">Nome del file</label>
+<div class="field"><input id="name" placeholder="Automatico" maxlength="120"><button id="analyze">Analizza</button></div>
+<div class="actions" id="tracks" hidden>
+<label>Qualità video<select id="quality"></select></label>
+<label>Lingua audio<select id="language"></select></label>
+</div>
+<p class="hint" id="estimate" role="status"></p>
 <video hidden controls playsinline></video>
 <output id="buffer" hidden></output>
 <div class="actions"><button id="watch">Guarda</button><button id="full">Scarica MP4</button></div>

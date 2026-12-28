@@ -1,3 +1,4 @@
+import {selection, verify, filename, size} from './core/media.js';
 import {Input, CustomSource, MP4, HLS_FORMATS, UrlSource, Output, Mp4OutputFormat, StreamTarget, Conversion} from './mediabunny.min.mjs';
 
 const key = 'riva-download-v1';
@@ -201,6 +202,10 @@ function cachedFetch(directory, controller, report, sample, pending, meter) {
           controller.abort(error.name);
           throw error;
         }
+        if (attempts >= 5) {
+          controller.abort('network');
+          throw error;
+        }
         const seconds = Math.min(2 ** attempts++, 30);
         report(0, 'Rete interrotta · nuovo tentativo tra ' + seconds + ' s');
         await delay(seconds * 1000, signal);
@@ -327,15 +332,19 @@ async function assemble(job, directory, controller, report, meter) {
       write: ({position,data}) => writer.write({type:'write',position,data})
     }), {chunked:true});
     const output = new Output({format:new Mp4OutputFormat({fastStart:false}),target});
-    conversion = await Conversion.init({input,output,tracks:'primary',trim:job.sample ? {end:12} : undefined});
-    if (!conversion.isValid || conversion.discardedTracks.length) throw Error();
+    conversion = await Conversion.init({input,output,...await selection(input,job.choice),trim:job.sample ? {end:12} : undefined});
+    if (!conversion.isValid || conversion.discardedTracks.some(t => t.reason !== 'discarded_by_user')) throw Error('tracks');
     signal.throwIfAborted();
     conversion.onProgress = fraction => report(0, '', fraction);
     await conversion.execute();
     signal.throwIfAborted();
     await writer.close();
-    return handle.getFile();
+    const file = await handle.getFile();
+    const expected = job.sample ? Math.min(12,job.choice?.seconds || 12) : job.choice?.seconds;
+    await verify(file, expected, job.choice?.audio != null);
+    return file;
   } catch (error) {
+    if (!controller.signal.aborted) controller.abort(error.message === 'tracks' || error.message === 'incomplete' ? error.message : error.name);
     await writer.abort().catch(() => {});
     throw error;
   } finally {
@@ -349,7 +358,7 @@ async function assemble(job, directory, controller, report, meter) {
   }
 }
 
-export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
+export function downloads({get, showSearch, setBusy, clearPreview, preview, settings}) {
   const message = get('#message');
   const progress = get('progress');
   const pause = get('#pause');
@@ -434,7 +443,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
       job.state = 'ready';
       persist(job);
       await directory.removeEntry('parts',{recursive:true}).catch(() => {});
-      preview(file);
+      preview(file, job);
       progress.hidden = stats.hidden = pause.hidden = stop.hidden = true;
       setBusy(false);
       message.textContent = 'Pronto · ' + mb(file.size);
@@ -449,6 +458,10 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
       if (reason === 'pause') status = 'In pausa';
       if (reason === 'QuotaExceededError') status = 'Spazio esaurito. Libera spazio e riprendi';
       if (String(reason).startsWith('HTTP')) status = 'Video non disponibile (' + reason + ')';
+      if (reason === 'network') status = 'Rete o sorgente irraggiungibile dopo 5 tentativi. Verifica la connessione e riprendi';
+      if (reason === 'tracks') status = 'Tracce incompatibili. Annulla e scegli una combinazione diversa';
+      if (reason === 'incomplete') status = 'Controllo MP4 fallito. Durata o tracce incomplete';
+      if (['HTTP 401','HTTP 403','HTTP 410'].includes(reason)) status = reason + ' · Accesso negato o link scaduto';
       display(job, status);
     } finally {
       clearInterval(timer);
@@ -490,7 +503,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
       }
       const file = await handle.getFile();
       await directory.removeEntry('parts', {recursive:true}).catch(() => {});
-      preview(file);
+      preview(file, job);
       message.textContent = 'Pronto · ' + mb(file.size);
     } else if (resume || job.state === 'running') {
       await run(job, directory);
@@ -524,6 +537,11 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
       }
       setBusy(true);
       try {
+        const choice = settings.selected(url);
+        if (!sample && choice?.bytes && navigator.storage.estimate) {
+          const {quota,usage} = await navigator.storage.estimate().catch(() => ({}));
+          if (quota - usage < choice.bytes * 2 && !confirm('Spazio forse insufficiente. Per segmenti e MP4 potrebbero servire ' + size(choice.bytes * 2) + '. Continuare?')) return;
+        }
         await exclusive(async job => {
           if (job && job.state !== 'ready') return open(job,false);
           if (job && !confirm('Sostituire la copia temporanea del video precedente?')) return;
@@ -532,7 +550,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview}) {
           if (job) await remove(job);
           setBusy(true);
           await open({
-            id:'riva-' + crypto.randomUUID(), url, sample,
+            id:'riva-' + crypto.randomUUID(), url, sample, choice, name:filename(get('#name').value, url, sample),
             title:get('#title').textContent, progress:0, bytes:0
           },true);
         });
