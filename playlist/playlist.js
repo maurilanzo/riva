@@ -136,7 +136,7 @@ const copy = document.querySelector('#copy');
 async function loadBookmark() {
   copy.disabled = true;
   try {
-    const response = await fetch('preferito.txt?v=3', {signal:AbortSignal.timeout(8000)});
+    const response = await fetch('preferito.txt?v=4', {signal:AbortSignal.timeout(8000)});
     if (!response.ok) throw Error();
     const source = (await response.text()).trim().replace(/\s+/g,' ');
     if (!source.startsWith('javascript:void(async function rivaLink()')) throw Error();

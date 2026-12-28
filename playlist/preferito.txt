@@ -13,33 +13,49 @@ javascript:void(async function rivaLink() {
   const watching = /^\/titles\/\d+(?:-[^/]+)?\/watching\/?$/i.test(location.pathname);
   if (location.protocol === 'https:' && (page || watching)) {
     const findPlayer = doc => [...doc.querySelectorAll('iframe[src]')].find(item => valid(item.src, 'embed'));
-    const visible = findPlayer(document);
+    const frames = () => [...document.querySelectorAll('iframe[src]')];
+    const localFrame = () => frames().find(item => {
+      try {
+        const url = new URL(item.src);
+        return url.origin === location.origin && /^\/it\/iframe\/\d+\/?$/.test(url.pathname);
+      } catch { return false; }
+    });
+    const loadedPlayer = () => {
+      const direct = findPlayer(document);
+      if (direct) return direct;
+      const inner = localFrame()?.contentDocument;
+      return inner && findPlayer(inner);
+    };
+    const visible = loadedPlayer();
     if (visible) return location.assign(visible.src);
-    let doc = document;
-    if (page?.[1] === 'watch') {
+    let issue = '';
+    if (page?.[1] === 'watch' && !localFrame()) {
       try {
         const url = new URL('/it/iframe/' + page[2], location.origin);
         const res = await fetch(url, {mode:'same-origin', credentials:'omit', redirect:'error', signal:AbortSignal.timeout(8000)});
-        if (!res.ok) throw Error();
-        const html = document.createElement('template');
-        html.innerHTML = await res.text();
-        doc = html.content;
-      } catch {
-        return alert('Player non disponibile. Riprova dalla pagina Riva Link.');
+        if (res.ok) {
+          const html = document.createElement('template');
+          html.innerHTML = await res.text();
+          const frame = findPlayer(html.content);
+          if (frame) return location.assign(frame.src);
+          issue = 'La pagina ricevuta non contiene il player VixCloud.';
+        } else {
+          issue = 'HTTP ' + res.status + ([401,403].includes(res.status) ? ' · Accesso negato.' : res.status === 404 ? ' · Pagina del player assente.' : '.');
+        }
+      } catch (error) {
+        issue = error.name === 'TimeoutError' ? 'Tempo di attesa esaurito.' : 'Richiesta non riuscita o reindirizzamento.';
       }
     }
-    const frame = findPlayer(doc);
-    if (!frame && (watching || page?.[1] === 'iframe')) {
-      const hosts = [...doc.querySelectorAll('iframe[src]')].map(item => {
-        try { return new URL(item.src).hostname; } catch { return ''; }
-      }).filter(Boolean);
-      return alert(hosts.length
-        ? 'Player VixCloud non trovato. Domini dei riquadri presenti: ' + [...new Set(hosts)].slice(0,5).join(', ')
-        : 'Player non rilevato. Premi Play, attendi che il video inizi e riprova Riva Link.');
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const frame = loadedPlayer();
+      if (frame) return location.assign(frame.src);
+      await new Promise(resolve => setTimeout(resolve,250));
     }
-    if (!frame) return alert('Player non disponibile su questa pagina.');
-    location.assign(frame.src);
-    return;
+    const hosts = frames().map(item => {
+      try { return new URL(item.src).hostname; } catch { return ''; }
+    }).filter(Boolean);
+    const detail = hosts.length ? 'Riquadri presenti su ' + [...new Set(hosts)].slice(0,5).join(', ') + '.' : 'Nessun riquadro trovato.';
+    return alert([issue,detail,'Premi Play e riprova quando il video è visibile.'].filter(Boolean).join(' '));
   }
   if (!valid(location.href, 'embed')) return alert('Pagina non riconosciuta. Usa Riva Link nella scheda del film o del player VixCloud.');
   const video = document.querySelector('video');
