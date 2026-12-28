@@ -2,16 +2,19 @@ javascript:void(async function rivaLink() {
   const valid = (value, section) => {
     try {
       const url = new URL(value);
+      if (url.username || url.password) return false;
+      if (section === 'embed' && url.origin === 'https://v.vidxgo.co') return true;
       return url.origin === 'https://vixcloud.cc' &&
-        url.pathname.startsWith('/' + section + '/') && !url.username && !url.password;
+        url.pathname.startsWith('/' + section + '/');
     } catch {
       return false;
     }
   };
 
+  const vidx = location.origin === 'https://v.vidxgo.co';
   const page = location.pathname.match(/^\/it\/(watch|iframe)\/(\d+)\/?$/);
   const watching = /^\/titles\/\d+(?:-[^/]+)?\/watching\/?$/i.test(location.pathname);
-  if (location.protocol === 'https:' && (page || watching)) {
+  if (!vidx && location.protocol === 'https:' && (page || watching)) {
     const findPlayer = doc => [...doc.querySelectorAll('iframe[src]')].find(item => valid(item.src, 'embed'));
     const frames = () => [...document.querySelectorAll('iframe[src]')];
     const localFrame = () => frames().find(item => {
@@ -38,7 +41,7 @@ javascript:void(async function rivaLink() {
           html.innerHTML = await res.text();
           const frame = findPlayer(html.content);
           if (frame) return location.assign(frame.src);
-          issue = 'La pagina ricevuta non contiene il player VixCloud.';
+          issue = 'La pagina ricevuta non contiene un player compatibile.';
         } else {
           issue = 'HTTP ' + res.status + ([401,403].includes(res.status) ? ' · Accesso negato.' : res.status === 404 ? ' · Pagina del player assente.' : '.');
         }
@@ -57,11 +60,22 @@ javascript:void(async function rivaLink() {
     const detail = hosts.length ? 'Riquadri presenti su ' + [...new Set(hosts)].slice(0,5).join(', ') + '.' : 'Nessun riquadro trovato.';
     return alert([issue,detail,'Premi Play e riprova quando il video è visibile.'].filter(Boolean).join(' '));
   }
-  if (!valid(location.href, 'embed')) return alert('Pagina non riconosciuta. Usa Riva Link nella scheda del film o del player VixCloud.');
+  if (!valid(location.href, 'embed')) return alert('Pagina non riconosciuta. Usa Riva Link nella scheda del film o del player.');
   const video = document.querySelector('video');
-  const resources = performance.getEntriesByType('resource').map(entry => entry.name);
-  let playlist = [video?.currentSrc, video?.src, ...resources].find(url => valid(url, 'playlist'));
-  const master = window.masterPlaylist;
+  const direct = [video?.currentSrc,video?.src,video?.querySelector('source[src]')?.src].find(value => {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password && /\.(m3u8|mp4)$/i.test(url.pathname);
+    } catch { return false; }
+  });
+  if (vidx && !direct) {
+    const nested = [...document.querySelectorAll('iframe[src]')].find(item => valid(item.src,'embed') && new URL(item.src).origin === 'https://vixcloud.cc');
+    if (nested) return location.assign(nested.src);
+    return alert(video ? 'VidXGo non espone un link MP4 o HLS diretto nel video.' : 'VidXGo: premi Play e riprova. Nessun video visibile nella pagina.');
+  }
+  const resources = direct ? [] : performance.getEntriesByType('resource').map(entry => entry.name);
+  let playlist = direct || [video?.currentSrc, video?.src, ...resources].find(url => valid(url, 'playlist'));
+  const master = !playlist && window.masterPlaylist;
   if (!playlist && valid(master?.url, 'playlist') && master.params) {
     const url = new URL(master.url);
     for (const [key, value] of Object.entries(master.params)) {

@@ -20,7 +20,9 @@ function update() {
 
 function playerUrl(value, section) {
   const url = new URL(value);
-  if (url.origin !== 'https://vixcloud.cc' || url.username || url.password ||
+  if (url.username || url.password) throw Error();
+  if (section === 'embed' && url.origin === 'https://v.vidxgo.co') return url;
+  if (url.origin !== 'https://vixcloud.cc' ||
       !url.pathname.startsWith('/' + section + '/')) throw Error();
   return url;
 }
@@ -60,7 +62,9 @@ resolve.onclick = async () => {
     if (url.protocol !== 'https:' || url.username || url.password) throw Error();
     const movie = url.pathname.match(/^\/it\/(?:watch|iframe)\/(\d+)\/?$/);
     watching = /^\/titles\/\d+(?:-[^/]+)?\/watching\/?$/i.test(url.pathname);
-    if (watching) {
+    if (url.origin === 'https://v.vidxgo.co') {
+      player = playerUrl(url,'embed');
+    } else if (watching) {
       frame = url;
     } else if (movie) {
       frame = new URL('/it/iframe/' + movie[1], url.origin);
@@ -93,7 +97,11 @@ resolve.onclick = async () => {
     }
     const embed = await documentAt(player, signal);
     const src = embed.querySelector('video[src], video source[src]')?.getAttribute('src');
-    const playlist = playerUrl(new URL(src, player), 'playlist');
+    if (!src) throw Error();
+    const media = new URL(src,player);
+    const playlist = player.origin === 'https://v.vidxgo.co' && media.protocol === 'https:' &&
+      !media.username && !media.password && /\.(m3u8|mp4)$/i.test(media.pathname)
+      ? media : playerUrl(media,'playlist');
     if (signal.aborted) return;
     offerCopy(playlist, 'Copia link del video');
     statusText.textContent = 'Link pronto per Riva.';
@@ -136,7 +144,7 @@ const copy = document.querySelector('#copy');
 async function loadBookmark() {
   copy.disabled = true;
   try {
-    const response = await fetch('preferito.txt?v=4', {signal:AbortSignal.timeout(8000)});
+    const response = await fetch('preferito.txt?v=5', {signal:AbortSignal.timeout(8000)});
     if (!response.ok) throw Error();
     const source = (await response.text()).trim().replace(/\s+/g,' ');
     if (!source.startsWith('javascript:void(async function rivaLink()')) throw Error();

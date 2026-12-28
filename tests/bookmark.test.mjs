@@ -44,3 +44,19 @@ test('Uses a same-origin player that loads late without a second request',async(
   const result = await run('/it/watch/671',[],{document,setTimeout:fn=>{ready=true;fn();}});
   assert.equal(result.url,player);
 });
+const vidx = 'https://v.vidxgo.co/e/example';
+test('VidXGo only matches the exact HTTPS host',async()=>{
+  const path = '/titles/123-film/watching';
+  assert.equal((await run(path,['https://v.vidxgo.co.invalid/e/example','http://v.vidxgo.co/e/example',vidx])).url,vidx);
+});
+test('VidXGo copies a direct video URL and reports unsupported blob sources',async()=>{
+  let copied;
+  const document = {querySelector:()=>({currentSrc:'https://media.test/clip.mp4?x=1',querySelector:()=>null}),querySelectorAll:()=>[]};
+  const navigator = {clipboard:{writeText:async url=>{copied=url;}}};
+  await run(vidx,[],{document,navigator,performance:{getEntriesByType:()=>[]}});
+  assert.equal(copied,'https://media.test/clip.mp4?x=1');
+  document.querySelector=()=>({currentSrc:'blob:https://v.vidxgo.co/abc',querySelector:()=>null});
+  assert.match((await run(vidx,[],{document})).alert,/non espone/);
+  document.querySelectorAll=()=>[{src:player}];
+  assert.equal((await run(vidx,[],{document})).url,player);
+});

@@ -24,7 +24,7 @@ Apri [Riva](http://127.0.0.1:8765/) nel browser. Lascia il Terminale aperto dura
 
 ### Dalla pagina del film al link del video
 
-Riva Link riconosce le pagine di StreamingCommunity con percorsi come `/it/watch/123` o `/titles/123-titolo/watching` e il player di VixCloud su `vixcloud.cc`. La compatibilità dipende dalla struttura delle pagine e dalle richieste consentite dal sito.
+Riva Link riconosce le pagine di StreamingCommunity con percorsi come `/it/watch/123` o `/titles/123-titolo/watching` e i player su `vixcloud.cc` e `v.vidxgo.co`. Per VidXGo il supporto è sperimentale e richiede un link HTTPS MP4 o M3U8 esposto dal video oppure un player VixCloud incorporato. La compatibilità dipende dalla struttura delle pagine e dalle richieste consentite dal sito.
 
 1. Incolla l’indirizzo della pagina in **Riva Link** e premi **Trova link**.
 2. Se compare **Copia link del video**, premilo e torna in Riva su **Da link → Incolla**.
@@ -42,7 +42,7 @@ Per controllare la versione, copia l’indirizzo del preferito salvato e incolla
 
 #### Usare il preferito
 
-1. Sulle pagine `/titles/…/watching` avvia prima il video. Il preferito cerca un player VixCloud incorporato e segnala se non lo trova. Sulla pagina del film seleziona **Riva Link** dai preferiti per aprire il player. Se sei già sul player VixCloud, passa al punto 2.
+1. Sulle pagine `/titles/…/watching` avvia prima il video. Il preferito cerca un player compatibile incorporato e segnala se non lo trova. Sulla pagina del film seleziona **Riva Link** dai preferiti per aprire il player. Se sei già sul player, passa al punto 2.
 2. Avvia la riproduzione e seleziona **Riva Link** nel player per copiare il link del video. Se appare una finestra con il link, copialo manualmente.
 3. Torna in [Riva](http://127.0.0.1:8765/) e scegli **Da link → Incolla**.
 
