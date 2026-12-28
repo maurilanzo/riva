@@ -13,10 +13,11 @@
 <link rel="icon" href="icon.png">
 </head>
 <body>
-<header><strong><img src="icon.png" alt="" width="40" height="40">Riva</strong>
+<header><strong><img src="icon.png" alt="" width="40" height="40">Riva</strong><a href="playlist/">Riva Link ↗</a>
 </header>
 <main>
 <h1>La tua videoteca</h1>
+<p id="offline" role="status" class="hint"></p><p class="intro">Guarda ora o salva un MP4 per dopo.</p>
 <article>
 <nav><button id="search" aria-pressed="true">Cerca video</button><button id="link" aria-pressed="false">Da link</button></nav>
 <section id="catalog">
@@ -44,7 +45,7 @@
 <video hidden controls playsinline></video>
 <output id="buffer" hidden></output>
 <div class="actions"><button id="watch">Guarda</button><button id="full">Scarica MP4</button></div>
-<button id="sample">Prova 12 secondi</button>
+<div class="actions"><button id="sample">Prova 12 secondi</button><button id="enqueue">Aggiungi alla coda</button></div>
 <div class="actions"><button id="pause" hidden>Pausa</button>
 <button id="stop" hidden>Annulla</button></div>
 <p role="status" id="message"></p>
@@ -54,6 +55,22 @@
 <button id="clear" hidden>Elimina copia temporanea</button>
 </section>
 </article>
+<aside class="shelf">
+<div class="bar"><h2 id="queueTitle">Coda vuota</h2><button id="begin" hidden>Avvia coda</button></div>
+<div class="rows" id="pending"></div>
+</aside>
+<aside class="shelf">
+<h2>Libreria locale</h2>
+<p id="libraryStatus" role="status"></p>
+<div class="rows" id="files"></div>
+</aside>
+<dialog id="viewer" aria-labelledby="viewerName">
+<div class="bar"><h2 id="viewerName"></h2><form method="dialog"><button>Chiudi</button></form></div>
+<video id="localVideo" controls playsinline></video>
+<label for="subtitles">Sottotitoli locali (.vtt)</label>
+<input id="subtitles" type="file" accept=".vtt,text/vtt">
+<a class="primary" id="export" download>Salva MP4</a>
+</dialog>
 </main>
 <script defer src="hls.min.js"></script>
 <script type="module" src="app.js"></script>

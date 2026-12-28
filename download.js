@@ -340,7 +340,7 @@ async function assemble(job, directory, controller, report, meter) {
     signal.throwIfAborted();
     await writer.close();
     const file = await handle.getFile();
-    const expected = job.sample ? Math.min(12,job.choice?.seconds || 12) : job.choice?.seconds;
+    const expected = job.sample ? Math.min(12,job.choice?.seconds || 0) : job.choice?.seconds;
     await verify(file, expected, job.choice?.audio != null);
     return file;
   } catch (error) {
@@ -358,7 +358,7 @@ async function assemble(job, directory, controller, report, meter) {
   }
 }
 
-export function downloads({get, showSearch, setBusy, clearPreview, preview, settings}) {
+export function downloads({get, showSearch, setBusy, clearPreview, preview, settings, pending}) {
   const message = get('#message');
   const progress = get('progress');
   const pause = get('#pause');
@@ -478,7 +478,15 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
           message.textContent = 'Download aperto in un’altra scheda.';
           return;
         }
-        await action(current());
+        const before = current();
+        const readyId = before?.state === 'ready' ? before.id : null;
+        await action(before);
+        let last = current();
+        if (readyId === last?.id) return;
+        while (last?.queued && last.state === 'ready' && pending.next()) {
+          if (!await startNext(last)) break;
+          last = current();
+        }
       });
     } catch {
       message.textContent = 'Archivio locale non disponibile. Controlla lo spazio e le autorizzazioni.';
@@ -489,6 +497,10 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
 
   async function open(job, resume) {
     showSearch(false);
+    if (job.queued || get('#url').value !== job.url) {
+      settings.reset();
+      get('#name').value = job.name?.replace(/( - prova)?\.mp4$/,'') || '';
+    }
     get('#url').value = job.url;
     get('#title').textContent = job.title;
     get('#direct').hidden = Boolean(job.title);
@@ -527,36 +539,42 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
     }
   };
 
+  function create(url, sample) {
+    return {id:'riva-' + crypto.randomUUID(), url, sample, choice:settings.selected(url),
+      name:filename(get('#name').value,url,sample), title:get('#title').textContent, progress:0, bytes:0};
+  }
+
+  async function launch(previous, job) {
+    if (previous && previous.state !== 'ready') return open(previous,false);
+    if (!window.FileSystemFileHandle?.prototype.createWritable) {
+      message.textContent = 'Scrittura locale non disponibile in questo browser.';
+      return;
+    }
+    if (!job.sample && job.choice?.bytes && navigator.storage.estimate) {
+      const {quota,usage} = await navigator.storage.estimate().catch(() => ({}));
+      if (quota - usage < job.choice.bytes * 2 && !confirm('Spazio forse insufficiente. Per segmenti e MP4 potrebbero servire ' + size(job.choice.bytes * 2) + '. Continuare?')) return false;
+    }
+    navigator.storage.persist?.().catch(() => {});
+    await clearPreview();
+    if (previous?.sample) await remove(previous);
+    setBusy(true);
+    job.state = 'running';
+    persist(job);
+    if (job.queued) pending.take(job.id);
+    await open(job,true);
+    return true;
+  }
+  async function startNext(previous) {
+    const next = pending.next();
+    if (!next) return false;
+    showSearch(false);
+    return launch(previous,next);
+  }
+  get('#begin').onclick = () => exclusive(startNext);
   return {
     restore: () => exclusive(job => job && open(job, false)),
-    clear: () => exclusive(job => job?.state === 'ready' && remove(job)),
-    async start(sample, url) {
-      if (!window.FileSystemFileHandle?.prototype.createWritable) {
-        message.textContent = 'Scrittura locale non disponibile in questo browser.';
-        return;
-      }
-      setBusy(true);
-      try {
-        const choice = settings.selected(url);
-        if (!sample && choice?.bytes && navigator.storage.estimate) {
-          const {quota,usage} = await navigator.storage.estimate().catch(() => ({}));
-          if (quota - usage < choice.bytes * 2 && !confirm('Spazio forse insufficiente. Per segmenti e MP4 potrebbero servire ' + size(choice.bytes * 2) + '. Continuare?')) return;
-        }
-        await exclusive(async job => {
-          if (job && job.state !== 'ready') return open(job,false);
-          if (job && !confirm('Sostituire la copia temporanea del video precedente?')) return;
-          navigator.storage.persist?.().catch(() => {});
-          await clearPreview();
-          if (job) await remove(job);
-          setBusy(true);
-          await open({
-            id:'riva-' + crypto.randomUUID(), url, sample, choice, name:filename(get('#name').value, url, sample),
-            title:get('#title').textContent, progress:0, bytes:0
-          },true);
-        });
-      } finally {
-        if (pause.hidden) setBusy(false);
-      }
-    }
+    clear: () => exclusive(job => job?.sample && job.state === 'ready' && remove(job)),
+    enqueue: url => pending.add({...create(url,false), queued:true}),
+    start: (sample,url) => exclusive(previous => launch(previous,create(url,sample)))
   };
 }

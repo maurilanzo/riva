@@ -1,3 +1,6 @@
+import {library} from './core/library.js';
+import {queue} from './core/queue.js';
+import {page, mediaUrl} from './core/catalog.js';
 import {options} from './core/options.js';
 import {filename} from './core/media.js';
 import {downloads} from './download.js';
@@ -8,6 +11,9 @@ const message = get('#message');
 const save = get('#save');
 const video = get('video');
 let lastFile;
+let isSample;
+const shelf = library(get,clearPreview);
+const pending = queue(get);
 async function clearPreview() {
   generation++;
   get('#buffer').hidden = true;
@@ -23,6 +29,10 @@ async function clearPreview() {
   lastFile = false;
 }
 function preview(file, job) {
+  shelf.add(job,file);
+  isSample = job.sample;
+  save.dataset.id = job.id;
+  get('#clear').textContent = job.sample ? 'Elimina copia temporanea' : 'Chiudi anteprima';
   save.download = job.name || filename(job.title,job.url,job.sample);
   save.href = video.src = URL.createObjectURL(file);
   lastFile = true;
@@ -30,33 +40,8 @@ function preview(file, job) {
 }
 get('#clear').onclick = async () => {
   await clearPreview();
-  await manager.clear();
+  if (isSample) await manager.clear();
 };
-
-async function page(url, signal) {
-  if (url.protocol !== 'https:') throw Error();
-  const response = await fetch(url, {signal, credentials:'omit', redirect:'error'});
-  if (!response.ok) throw Error();
-
-  const template = document.createElement('template');
-  template.innerHTML = await response.text();
-  const data = template.content.querySelector('[data-page]')?.dataset.page;
-  return {props:data ? JSON.parse(data).props : {}, content:template.content};
-}
-async function mediaUrl(path, signal) {
-  // Inspect inert markup only. Never mount an external frame or run its scripts.
-  for (let depth = 0; depth < 3; depth++) {
-    const current = new URL(path);
-    const {props, content} = await page(current, signal);
-    const direct = content.querySelector('video[src],video source[src]')?.getAttribute('src');
-    const media = direct || props.playlistUrl || props.videoUrl;
-    if (media) return new URL(media, current).href;
-    const embed = props.embedUrl || content.querySelector('iframe[src]')?.getAttribute('src');
-    if (!embed) break;
-    path = new URL(embed, current);
-  }
-  throw Error();
-}
 
 async function withVideo(action) {
   const link = get('#url').value.trim();
@@ -91,7 +76,11 @@ get('#analyze').onclick = () => withVideo(async url => {
   setBusy(true);
   try { await settings.analyze(url); } finally { setBusy(false); }
 });
-const manager = downloads({get, showSearch, setBusy, clearPreview, preview, settings});
+const manager = downloads({get, showSearch, setBusy, clearPreview, preview, settings, pending});
+get('#enqueue').onclick = () => withVideo(url => {
+  manager.enqueue(url);
+  message.textContent = 'Aggiunto alla coda. Premi Avvia coda per iniziare.';
+});
 get('#sample').onclick = () => withVideo(url => manager.start(true, url));
 get('#full').onclick = () => withVideo(url => manager.start(false, url));
 
@@ -116,7 +105,7 @@ get('#link').onclick = () => {
   showSearch(false);
 };
 function setBusy(busy) {
-  for (const control of document.querySelectorAll('nav button, #name, #quality, #language, #analyze, #url, #paste, #watch, #full, #sample')) {
+  for (const control of document.querySelectorAll('nav button, #enqueue, #begin, #name, #quality, #language, #analyze, #url, #paste, #watch, #full, #sample')) {
     control.disabled = busy;
   }
 }
@@ -233,7 +222,7 @@ source.onchange = () => {
   } catch {}
 };
 
-get('form').onsubmit = async event => {
+get('#catalog form').onsubmit = async event => {
   event.preventDefault();
   resetResults();
   const query = get('#query').value.trim();
@@ -309,3 +298,21 @@ get('form').onsubmit = async event => {
 };
 
 manager.restore();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(registration => {
+    const announce = () => {
+      get('#offline').textContent = 'Aggiornamento disponibile. Chiudi tutte le schede di Riva e riapri.';
+    };
+    if (registration.waiting) announce();
+    registration.onupdatefound = () => {
+      const worker = registration.installing;
+      worker.onstatechange = () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) announce();
+      };
+    };
+    navigator.serviceWorker.ready.then(() => {
+      if (!registration.waiting) get('#offline').textContent = 'Libreria disponibile offline';
+    });
+  }).catch(() => { get('#offline').textContent = 'Interfaccia offline non disponibile'; });
+}

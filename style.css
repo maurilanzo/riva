@@ -41,3 +41,25 @@ video{background:#000;max-height:58vh;margin-top:14px}
 #stats{display:block;white-space:pre-line;color:#b4c6d9;font-size:14px;font-variant-numeric:tabular-nums}
 #pause{background:var(--mint);color:#082625}
 .actions:has(#pause[hidden]){display:none}
+
+header a{color:var(--mint);text-decoration:none;font-weight:600}
+.intro{font-size:18px;margin:12px 0}
+#tracks label{flex:1;min-width:0;margin:0}
+select{margin-top:6px}
+#estimate{color:var(--mint)}
+#full,#begin{background:var(--mint);color:#082625}
+#watch{background:#20374c;color:inherit}
+#sample,#enqueue,#clear{color:#c3d6e8;background:transparent;border:1px solid var(--line);font-size:14px}
+.shelf{padding:22px 4px;border-top:1px solid var(--line)}
+.bar,.rows>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h2{font-size:21px;letter-spacing:-.03em;margin:0;overflow-wrap:anywhere}
+.rows>div{margin-top:12px;background:#102338;border-radius:14px;padding:6px 8px 6px 16px}
+.rows button{background:transparent;text-align:left;padding:8px;color:var(--mint)}
+.rows button:last-child{font-size:14px;color:#b4c6d9}
+.rows button:first-child,.rows span{overflow-wrap:anywhere;min-width:0}
+#libraryStatus{font-size:14px;margin:6px 0}
+dialog{background:#112236;color:inherit;border:1px solid var(--line);border-radius:20px;width:min(860px,96vw)}
+dialog::backdrop{background:#020811df}
+button:hover,a:hover{filter:brightness(1.16)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+@media(max-width:540px){main{padding-inline:14px}article{margin:20px 0}#tracks{display:grid}.field button{padding-inline:12px}}
