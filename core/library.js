@@ -9,6 +9,26 @@ export function library(get, clearPreview) {
   const save = get('#export');
   const subtitles = get('#subtitles');
   const notice = get('#libraryStatus');
+  const history = get('#history');
+  const cleanup = get('#cleanup');
+  history.checked = localStorage.getItem('riva-history') === 'yes';
+  cleanup.checked = localStorage.getItem('riva-cleanup') === 'yes';
+  cleanup.onchange = () => localStorage.setItem('riva-cleanup',cleanup.checked ? 'yes' : 'no');
+  history.onchange = () => {
+    localStorage.setItem('riva-history',history.checked ? 'yes' : 'no');
+    if (!history.checked) {
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith('riva-viewed-')) localStorage.removeItem(key);
+      }
+    }
+    render();
+  };
+  video.onplay = () => {
+    if (history.checked && current) {
+      localStorage.setItem('riva-viewed-' + current, String(Date.now()));
+      render();
+    }
+  };
   let current;
   let trackUrl;
   function clearTrack() {
@@ -67,12 +87,14 @@ export function library(get, clearPreview) {
   function forget(id) {
     localStorage.removeItem(prefix + id);
     localStorage.removeItem(position(id));
+    localStorage.removeItem('riva-viewed-' + id);
     render();
   }
   function render() {
     const items = Object.keys(localStorage).filter(k => k.startsWith(prefix))
       .map(k => JSON.parse(localStorage.getItem(k))).filter(i => /^riva-[a-f0-9-]{36}$/.test(i?.id))
-      .sort((a,b) => b.created - a.created);
+      .map(i => ({...i, viewed:history.checked && Number(localStorage.getItem('riva-viewed-' + i.id))}))
+      .sort((a,b) => b.viewed - a.viewed || b.created - a.created);
     list.replaceChildren();
     notice.textContent = items.length ? items.length + ' in archivio · ' + size(items.reduce((n,i)=>n+i.bytes,0)) :
       'Qui troverai i video completi salvati in questo browser.';
@@ -80,6 +102,11 @@ export function library(get, clearPreview) {
       const row = document.createElement('div');
       const play = document.createElement('button');
       play.textContent = '▶  ' + item.name;
+      if (item.viewed) {
+        const when = document.createElement('small');
+        when.textContent = 'Visto il ' + new Date(item.viewed).toLocaleString('it-IT');
+        play.append(when);
+      }
       play.onclick = () => view(item);
       const remove = document.createElement('button');
       remove.textContent = 'Elimina';
@@ -97,7 +124,10 @@ export function library(get, clearPreview) {
             });
             if (JSON.parse(localStorage.getItem('riva-download-v1'))?.id === item.id) {
               localStorage.removeItem('riva-download-v1');
-              if (get('#save').dataset.id === item.id) await clearPreview();
+              if (get('#save').dataset.id === item.id) {
+                await clearPreview();
+                get('#message').textContent = 'Video eliminato dalla libreria.';
+              }
             }
             forget(item.id);
           });

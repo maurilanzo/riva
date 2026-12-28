@@ -38,7 +38,7 @@ Basta farlo una volta per browser. Il preferito esegue [questo codice JavaScript
 2. Espandi **Configura il preferito Riva** e premi **Copia codice del preferito**.
 3. Modifica il preferito appena creato. Sostituisci tutto l’indirizzo con il codice copiato, incluso il prefisso `javascript:`, e salva.
 
-Se il codice del preferito cambia in una nuova versione di Riva, ripeti i passaggi 2 e 3 per aggiornarlo.
+Per controllare la versione, copia l’indirizzo del preferito salvato e incollalo in **Verifica il preferito salvato**. Riva confronta localmente il testo senza eseguirlo. Se è diverso, ripeti i passaggi 2 e 3.
 
 #### Usare il preferito
 
@@ -46,18 +46,33 @@ Se il codice del preferito cambia in una nuova versione di Riva, ripeti i passag
 2. Avvia la riproduzione e seleziona **Riva Link** nel player per copiare il link del video. Se appare una finestra con il link, copialo manualmente.
 3. Torna in [Riva](http://127.0.0.1:8765/) e scegli **Da link → Incolla**.
 
-## Salvare il file MP4
+## Preparare il download
 
-1. Premi **Guarda** per controllare il video oppure **Prova 12 secondi** per verificare anche la conversione.
-2. Premi **Scarica MP4**. Se hai fatto la prova, conferma la sostituzione del breve video temporaneo per avviare il download completo.
-3. Quando compare **Pronto**, premi **Salva MP4** per esportare il file. Il nome proposto è `Riva.mp4`.
-4. Verifica che il file salvato si apra. A quel punto puoi premere **Elimina copia temporanea** per liberare spazio nel browser.
+1. Inserisci un **Nome del file** oppure lascia il campo vuoto per usare il titolo o il nome ricavato dal link.
+2. Premi **Analizza** per leggere risoluzioni e lingue disponibili. Scegli la qualità del video e la traccia audio da salvare. Se salti questo passaggio, Riva usa le tracce principali. **Guarda** riproduce direttamente la sorgente e può usare tracce diverse.
+3. Controlla la stima dello spazio, quando disponibile. Si basa sui dati della sorgente e può differire dalla dimensione finale. Durante la creazione dell’MP4 possono coesistere segmenti e file completo.
+4. Per controllare le tracce scelte, premi **Prova 12 secondi**. Il campione è temporaneo e viene sostituito al download successivo.
+5. Premi **Scarica MP4**. Riva controlla il contenitore, la presenza del video e, se hai scelto le tracce, la durata disponibile e l’audio richiesto. Non verifica ogni fotogramma.
+6. Quando compare **Pronto**, il video completo è nella **Libreria locale**. Premi **Salva MP4** per esportarlo tra i tuoi file. **Chiudi anteprima** lascia il video in libreria.
 
-**Scarica MP4** prepara una copia temporanea nel browser. **Salva MP4** è il passaggio che la salva tra i tuoi file.
+## Coda, pausa e ripresa
 
-### Interrompere e riprendere
+Per preparare più video, seleziona il primo, imposta nome e tracce e premi **Aggiungi alla coda**. Ripeti per ogni video, poi premi **Avvia coda**. Riva li elabora uno alla volta. Puoi rimuovere dalla coda un video ancora in attesa.
 
-Riva gestisce un download alla volta. **Pausa** conserva i segmenti già scaricati. Per continuare, riapri Riva nello stesso browser e profilo, allo stesso indirizzo, e premi **Riprendi**. **Annulla** elimina il lavoro in corso dopo la conferma.
+Lascia aperta la scheda durante il download. **Pausa** conserva i segmenti. Per continuare, riapri Riva nello stesso browser e profilo, allo stesso indirizzo, e premi **Riprendi**. **Annulla** elimina il lavoro corrente dopo la conferma. Per proseguire con i video rimasti premi **Avvia coda**.
+
+Gli errori temporanei di rete comportano fino a cinque nuovi tentativi per richiesta. In caso di errore persistente, la coda si ferma sul video interessato. I link possono scadere durante l’attesa.
+
+## Libreria e uso offline
+
+- Dopo il primo avvio, attendi **Libreria disponibile offline**. Puoi riaprire lo stesso indirizzo senza rete per vedere i video completi. Ricerca e nuovi download richiedono la rete.
+- Se il browser offre l’installazione dell’app, puoi aggiungere Riva al dispositivo dal suo menu. L’indirizzo locale sul Mac funziona solo sul Mac stesso.
+- Apri un video dalla libreria per riprendere la visione. La posizione viene salvata in pausa o alla chiusura del lettore. Puoi caricare un file di sottotitoli WebVTT per la sessione. I sottotitoli rimangono separati dall’MP4.
+- In **Preferenze di archiviazione** puoi attivare la cronologia dell’ultima visione e la pulizia delle prove di almeno 24 ore al successivo avvio. Entrambe sono disattivate inizialmente. Disattivare la cronologia rimuove le date e conserva le posizioni.
+- Il browser conserva localmente video, impostazioni, link in coda e dati dell’ultimo download, incluso il suo indirizzo. **Elimina** rimuove la copia in libreria. Le copie esportate rimangono tra i tuoi file.
+- Il browser può liberare spazio cancellando dati locali. Esporta i video che vuoi conservare prima di cancellare i dati del sito o cambiare profilo, indirizzo o porta.
+
+Per aggiornare l’interfaccia, riavvia il server con la nuova versione, apri Riva e, quando appare l’avviso di aggiornamento, chiudi tutte le schede di Riva e riapri l’app.
 
 ## Problemi comuni
 
@@ -70,3 +85,11 @@ Riva gestisce un download alla volta. **Pausa** conserva i segmenti già scarica
 | Spazio esaurito | Libera spazio sul dispositivo e premi **Riprendi**. |
 | Scrittura locale non disponibile | Apri Riva tramite il server locale indicato sopra e prova un browser aggiornato che supporti la scrittura nell’archivio privato del browser. |
 | Video non disponibile o errore HTTP | Controlla che la sorgente sia ancora accessibile. Se il link è scaduto, procurati un link valido prima di annullare il vecchio download e ricominciare. |
+
+## Test per chi sviluppa
+
+L’app funziona senza installare pacchetti. Per i test unitari usa Node.js recente con `node --test tests/media.test.mjs`.
+
+Per il test completo servono Chrome, Playwright per Node.js, FFmpeg e FFprobe. Con il server locale attivo sulla porta 8765, esegui `node tests/browser.cjs`. Puoi impostare `RIVA_URL` per usare un altro indirizzo locale. Il test crea filmati sintetici temporanei e intercetta le richieste video senza collegarsi a un catalogo esterno.
+
+Quando modifichi i file dell’interfaccia, aggiorna la versione della cache in `sw.js` e includi eventuali nuovi moduli nell’elenco delle risorse offline.

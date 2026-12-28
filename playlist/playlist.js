@@ -144,4 +144,12 @@ copy.onclick = async () => {
     feedback.textContent = 'Copia il codice selezionato.';
   }
 };
-loadBookmark();
+const installed = document.querySelector('#installed');
+installed.oninput = () => {
+  const value = installed.value.trim().replace(/\s+/g,' ');
+  document.querySelector('#comparison').textContent = !value ? '' :
+    !code.value ? 'Codice di riferimento non disponibile.' :
+    value === code.value ? 'Il preferito è aggiornato.' :
+    'Il codice è diverso. Copia la versione attuale e aggiorna il preferito.';
+};
+loadBookmark().then(installed.oninput);

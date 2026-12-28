@@ -23,6 +23,12 @@ async function run(browser, dir) {
     await route.fulfill({path:join(dir,name),contentType,headers});
   });
   await page.goto(process.env.RIVA_URL || 'http://127.0.0.1:8765/');
+  await page.click('header a');
+  await page.click('#setup summary');
+  await page.waitForFunction(()=>!document.querySelector('#copy').disabled);
+  await page.fill('#installed',await page.inputValue('#code'));
+  await page.waitForSelector('#comparison:text("aggiornato")');
+  await page.click('header a');
   await page.click('#link');
   const source = name => page.fill('#url','https://media.test/' + name);
   const ready = () => page.waitForSelector('#save');
@@ -71,12 +77,20 @@ async function run(browser, dir) {
   await page.waitForSelector('#offline:not(:empty)');
   await page.context().setOffline(true);
   await page.reload();
+  await page.click('.settings summary');
+  await page.check('#history');
   await page.click('#files button:first-child');
   await page.waitForFunction(()=>document.querySelector('#localVideo').duration>0);
   await page.setInputFiles('#subtitles',{name:'test.vtt',mimeType:'text/vtt',
     buffer:Buffer.from('WEBVTT\n\n00:00:00.000 --> 00:00:09.000\nProva\n')});
   await page.waitForFunction(()=>document.querySelector('#localVideo').textTracks[0]?.cues?.length===1);
-  await page.evaluate(()=>document.querySelector('#localVideo').currentTime=5);
+  await page.evaluate(async () => {
+    const video = document.querySelector('#localVideo');
+    await video.play();
+    video.pause();
+    video.currentTime = 5;
+  });
+  assert.equal(await page.locator('#files small').count(),1);
   await page.click('dialog button');
   await page.waitForSelector('dialog',{state:'hidden'});
   await page.click('#files button:first-child');

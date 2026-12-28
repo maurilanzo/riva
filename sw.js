@@ -1,6 +1,6 @@
 // Only the application shell belongs here. Video URLs and credentials never enter this cache.
 const prefix = 'riva-shell-' + self.registration.scope + '-';
-const version = prefix + '1';
+const version = prefix + '2';
 const assets = [
   './','index.html','app.js','style.css','download.js','icon.png','manifest.webmanifest',
   'hls.min.js','mediabunny.min.mjs','core/catalog.js','core/media.js','core/options.js',

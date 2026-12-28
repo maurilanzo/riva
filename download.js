@@ -441,6 +441,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
       const file = await assemble(job, directory, controller, report, meter);
       pause.disabled = stop.disabled = true;
       job.state = 'ready';
+      job.completed = Date.now();
       persist(job);
       await directory.removeEntry('parts',{recursive:true}).catch(() => {});
       preview(file, job);
@@ -572,7 +573,12 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
   }
   get('#begin').onclick = () => exclusive(startNext);
   return {
-    restore: () => exclusive(job => job && open(job, false)),
+    restore: () => exclusive(job => {
+      if (!job) return;
+      if (job.sample && job.state === 'ready' && localStorage.getItem('riva-cleanup') === 'yes' &&
+          Date.now() - job.completed >= 86400000) return remove(job);
+      return open(job,false);
+    }),
     clear: () => exclusive(job => job?.sample && job.state === 'ready' && remove(job)),
     enqueue: url => pending.add({...create(url,false), queued:true}),
     start: (sample,url) => exclusive(previous => launch(previous,create(url,sample)))
