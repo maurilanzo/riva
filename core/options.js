@@ -4,13 +4,14 @@ export function options(get) {
   const quality = get('#quality');
   const language = get('#language');
   const status = get('#estimate');
+  const captions = get('#captions');
   let result;
   let source;
   function selected() {
     const video = result?.choices[quality.selectedIndex];
     if (!video) return null;
     const audio = video.audio[language.selectedIndex];
-    return {video:video.id, audio:audio?.id, seconds:video.seconds,
+    return {subtitle:result.subtitles[captions.selectedIndex-1],quality:video.label,language:audio?.label,video:video.id, audio:audio?.id, seconds:video.seconds,
       bytes:result.total || estimate(video.seconds, video.rate, audio?.rate === video.rate ? 0 : audio?.rate)};
   }
   function update() {
@@ -38,6 +39,8 @@ export function options(get) {
       result = await inspect(url);
       quality.replaceChildren(...result.choices.map(v => new Option(v.label)));
       quality.selectedIndex = Math.max(0,result.choices.findIndex(v => v.primary));
+      captions.replaceChildren(new Option('Nessuno'),...result.subtitles.map(t=>new Option(t.label)));
+      captions.parentElement.hidden = !result.subtitles.length;
       quality.onchange();
       get('#tracks').hidden = false;
     } catch {

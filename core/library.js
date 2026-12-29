@@ -1,3 +1,4 @@
+import {captionControls} from './viewer.js';
 import {filename, size} from './media.js';
 
 const prefix = 'riva-library-';
@@ -7,7 +8,39 @@ export function library(get, clearPreview) {
   const dialog = get('#viewer');
   const video = get('#localVideo');
   const save = get('#export');
-  const subtitles = get('#subtitles');
+  const captions = captionControls(get,video);
+  const filter = get('#filter');
+  const disk = get('#disk');
+  async function usage() {
+    try {
+      const {usage,quota} = await navigator.storage.estimate();
+      get('#usage').textContent = size(usage) + ' di ' + size(quota);
+      disk.hidden = false;
+      disk.value = usage/quota;
+    } catch { get('#usage').textContent = 'Stima non disponibile'; }
+  }
+  filter.oninput = () => render(false);
+  const urls = [];
+  const observer = new IntersectionObserver(entries => {
+    for (const {target,isIntersecting} of entries) {
+      if (!isIntersecting || !target.isConnected) continue;
+      observer.unobserve(target);
+      thumbnail(target);
+    }
+  });
+  async function thumbnail(target) {
+    try {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(target.dataset.id);
+      const file = await (await dir.getFileHandle('video.mp4')).getFile();
+      if (!target.isConnected) return;
+      const url = URL.createObjectURL(file);
+      urls.push(url);
+      target.onloadedmetadata = () => {
+        if (target.isConnected && target.duration > 0) target.currentTime = Math.min(5,target.duration/10);
+      };
+      target.src = url;
+    } catch { target.hidden = true; }
+  }
   const notice = get('#libraryStatus');
   const history = get('#history');
   const cleanup = get('#cleanup');
@@ -30,30 +63,17 @@ export function library(get, clearPreview) {
     }
   };
   let current;
-  let trackUrl;
-  function clearTrack() {
-    video.replaceChildren();
-    if (trackUrl) URL.revokeObjectURL(trackUrl);
-    trackUrl = null;
-    subtitles.value = '';
-  }
-  subtitles.onchange = () => {
-    const file = subtitles.files[0];
-    if (!file) return;
-    clearTrack();
-    const track = document.createElement('track');
-    track.kind = 'subtitles';
-    track.label = file.name;
-    track.default = true;
-    track.src = trackUrl = URL.createObjectURL(new Blob([file],{type:'text/vtt'}));
-    video.append(track);
-    track.track.mode = 'showing';
-  };
   function remember() {
     if (!current || !Number.isFinite(video.duration)) return;
     if (video.ended || video.currentTime >= video.duration - 1) localStorage.removeItem(position(current));
     else localStorage.setItem(position(current),String(video.currentTime));
   }
+  let lastCheckpoint = 0;
+  video.ontimeupdate = () => {
+    if (performance.now() - lastCheckpoint < 10000 || video.paused) return;
+    remember();
+    lastCheckpoint = performance.now();
+  };
   video.onpause = remember;
   video.onended = remember;
   window.addEventListener('pagehide',remember);
@@ -61,7 +81,8 @@ export function library(get, clearPreview) {
     video.pause();
     remember();
     current = null;
-    clearTrack();
+    captions.reset();
+    render();
     URL.revokeObjectURL(save.href);
     save.removeAttribute('href');
     video.removeAttribute('src');
@@ -82,6 +103,7 @@ export function library(get, clearPreview) {
       save.href = video.src = URL.createObjectURL(file);
       get('video').pause();
       dialog.showModal();
+      captions.load(dir,item);
     } catch { notice.textContent = 'File non disponibile. Potrebbe essere stato rimosso dal browser.'; }
   }
   function forget(id) {
@@ -90,7 +112,14 @@ export function library(get, clearPreview) {
     localStorage.removeItem('riva-viewed-' + id);
     render();
   }
-  function render() {
+  function render(refresh = true) {
+    if (refresh) usage();
+    observer.disconnect();
+    for (const poster of list.querySelectorAll('video[src]')) {
+      poster.removeAttribute('src');
+      poster.load();
+    }
+    for (const url of urls.splice(0)) URL.revokeObjectURL(url);
     const items = Object.keys(localStorage).filter(k => k.startsWith(prefix))
       .map(k => JSON.parse(localStorage.getItem(k))).filter(i => /^riva-[a-f0-9-]{36}$/.test(i?.id))
       .map(i => ({...i, viewed:history.checked && Number(localStorage.getItem('riva-viewed-' + i.id))}))
@@ -98,10 +127,26 @@ export function library(get, clearPreview) {
     list.replaceChildren();
     notice.textContent = items.length ? items.length + ' in archivio · ' + size(items.reduce((n,i)=>n+i.bytes,0)) :
       'Qui troverai i video completi salvati in questo browser.';
-    for (const item of items) {
+    const query = filter.value.trim().toLocaleLowerCase();
+    const visible = items.filter(item => item.name.toLocaleLowerCase().includes(query));
+    if (query && !visible.length) notice.textContent = 'Nessun video corrisponde al filtro.';
+    for (const item of visible) {
       const row = document.createElement('div');
       const play = document.createElement('button');
-      play.textContent = '▶  ' + item.name;
+      const poster = document.createElement('video');
+      poster.dataset.id = item.id;
+      poster.muted = poster.playsInline = true;
+      poster.setAttribute('aria-hidden','true');
+      poster.preload = 'metadata';
+      const name = document.createElement('span');
+      name.textContent = item.name.replace(/\.mp4$/i,'');
+      const detail = document.createElement('span');
+      detail.className = 'meta';
+      const time = Math.floor(Number(localStorage.getItem(position(item.id))));
+      const resume = time > 0 && 'Riprendi da ' + Math.floor(time/60) + 'm ' + time%60 + 's';
+      detail.textContent = [item.quality, item.language, size(item.bytes), resume].filter(Boolean).join(' · ');
+      play.append(poster,name,detail);
+      observer.observe(poster);
       if (item.viewed) {
         const when = document.createElement('small');
         when.textContent = 'Visto il ' + new Date(item.viewed).toLocaleString('it-IT');
@@ -140,7 +185,8 @@ export function library(get, clearPreview) {
   function add(job,file) {
     if (job.sample || localStorage.getItem(prefix + job.id)) return;
     localStorage.setItem(prefix + job.id,JSON.stringify({id:job.id,
-      name:job.name || filename(job.title,job.url), bytes:file.size, created:Date.now()}));
+      name:job.name || filename(job.title,job.url), bytes:file.size, created:Date.now(),
+      quality:job.choice?.quality, language:job.choice?.language, caption:job.caption, captionFailed:job.captionFailed}));
     render();
   }
   window.addEventListener('storage',e => { if (e.key?.startsWith(prefix)) render(); });

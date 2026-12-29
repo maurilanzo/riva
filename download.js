@@ -1,3 +1,4 @@
+import {fetchCaptions, storeCaptions} from './core/subtitles.js';
 import {selection, verify, filename, size} from './core/media.js';
 import {Input, CustomSource, MP4, HLS_FORMATS, UrlSource, Output, Mp4OutputFormat, StreamTarget, Conversion} from './mediabunny.min.mjs';
 
@@ -85,6 +86,12 @@ async function fromDisk(file) {
   return response;
 }
 
+// Some WebKit versions write the whole backing buffer of a typed array to OPFS.
+// Never pass a view with unused bytes to a file writer.
+function exactBytes(view) {
+  return view.byteLength === view.buffer.byteLength ? view : new Uint8Array(view);
+}
+
 async function storeResponse(handle, response, signal, meter) {
   const meta = new TextEncoder().encode(JSON.stringify({
     status:response.status, headers:[...response.headers],
@@ -112,19 +119,19 @@ async function storeResponse(handle, response, signal, meter) {
         resetDeadline();
         meter.add(chunk.byteLength);
         if (used && used + chunk.byteLength > batchSize) {
-          output.enqueue(batch.subarray(0, used));
+          output.enqueue(batch.slice(0, used));
           batch = new Uint8Array(batchSize);
           used = 0;
         }
         if (chunk.byteLength >= batchSize) {
-          output.enqueue(chunk);
+          output.enqueue(exactBytes(chunk));
         } else {
           batch.set(chunk, used);
           used += chunk.byteLength;
         }
       },
       flush(output) {
-        if (used) output.enqueue(batch.subarray(0, used));
+        if (used) output.enqueue(batch.slice(0, used));
       }
     });
     try {
@@ -329,7 +336,7 @@ async function assemble(job, directory, controller, report, meter) {
     signal.throwIfAborted();
     input = new Input({formats:[...HLS_FORMATS, MP4], source});
     const target = new StreamTarget(new WritableStream({
-      write: ({position,data}) => writer.write({type:'write',position,data})
+      write: ({position,data}) => writer.write({type:'write',position,data:exactBytes(data)})
     }), {chunked:true});
     const output = new Output({format:new Mp4OutputFormat({fastStart:false}),target});
     conversion = await Conversion.init({input,output,...await selection(input,job.choice),trim:job.sample ? {end:12} : undefined});
@@ -438,7 +445,25 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
       job.state = 'running';
       persist(job);
       refresh();
-      const file = await assemble(job, directory, controller, report, meter);
+      const transfer = new AbortController();
+      controller.signal.addEventListener('abort', () => transfer.abort(controller.signal.reason), {once:true});
+      const file = await assemble(job, directory, transfer, report, meter).catch(error => {
+        if (transfer.signal.aborted) controller.abort(transfer.signal.reason);
+        throw error;
+      });
+      controller.signal.throwIfAborted();
+      if (job.choice?.subtitle && !job.sample) {
+        job.captionFailed = false;
+        waiting = 'Salvataggio sottotitoli';
+        refresh();
+        try {
+          const signal = AbortSignal.any([controller.signal,AbortSignal.timeout(60000)]);
+          const text = await fetchCaptions(job.choice.subtitle.url,signal);
+          await storeCaptions(directory,text);
+          job.caption = job.choice.subtitle.label;
+        } catch { job.captionFailed = true; }
+        controller.signal.throwIfAborted();
+      }
       pause.disabled = stop.disabled = true;
       job.state = 'ready';
       job.completed = Date.now();
@@ -447,7 +472,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
       preview(file, job);
       progress.hidden = stats.hidden = pause.hidden = stop.hidden = true;
       setBusy(false);
-      message.textContent = 'Pronto · ' + mb(file.size);
+      message.textContent = 'Pronto · ' + mb(file.size) + (job.captionFailed ? ' · Sottotitoli non disponibili' : '');
     } catch (error) {
       const reason = controller.signal.reason || error.name;
       controller.abort();
@@ -489,8 +514,8 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
           last = current();
         }
       });
-    } catch {
-      message.textContent = 'Archivio locale non disponibile. Controlla lo spazio e le autorizzazioni.';
+    } catch (error) {
+      message.textContent = 'Archivio locale non disponibile (' + error.name + '). Controlla lo spazio e le autorizzazioni.';
       active = null;
       setBusy(false);
     }
@@ -517,7 +542,7 @@ export function downloads({get, showSearch, setBusy, clearPreview, preview, sett
       const file = await handle.getFile();
       await directory.removeEntry('parts', {recursive:true}).catch(() => {});
       preview(file, job);
-      message.textContent = 'Pronto · ' + mb(file.size);
+      message.textContent = 'Pronto · ' + mb(file.size) + (job.captionFailed ? ' · Sottotitoli non disponibili' : '');
     } else if (resume || job.state === 'running') {
       await run(job, directory);
     } else {

@@ -12,15 +12,19 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 </head>
-<body>
-<header><strong><img src="icon.png" alt="" width="40" height="40">Riva</strong><a href="playlist/">Riva Link ↗</a>
-</header>
+<body class="home" id="home">
+<header><strong><img src="icon.png" alt="" width="36" height="36">Riva</strong>
+<a href="playlist/">Riva Link ↗</a></header>
 <main>
-<h1>La tua videoteca</h1>
-<p id="offline" role="status" class="hint"></p><p class="intro">Guarda ora o salva un MP4 per dopo.</p>
+<div class="hero">
+<div><h1>La tua videoteca</h1>
+<p class="intro">Guarda ora o salva un MP4 per dopo.</p>
+<p id="offline" role="status" class="hint"></p></div>
+</div>
+<div class="workspace">
 <article>
-<nav><button id="search" aria-pressed="true">Cerca video</button><button id="link" aria-pressed="false">Da link</button></nav>
-<section id="catalog">
+<nav aria-label="Sorgente video"><button id="link" aria-pressed="true">Da link</button><button id="search" aria-pressed="false">Cerca video</button></nav>
+<section id="catalog" hidden>
 <form>
 <label for="source">Sorgente</label>
 <div class="field"><input id="source" required inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…"><button type="button" id="edit">Modifica</button></div>
@@ -29,10 +33,10 @@
 </form>
 <p id="info" role="status"></p><div id="results"></div>
 </section>
-<section id="import" hidden>
+<section id="import">
 <div id="direct">
 <label for="url">Link del video</label>
-<div class="field"><input type="url" autocomplete="off" id="url" placeholder="https://…" spellcheck="false"><button id="paste">Incolla</button></div>
+<div class="field"><input type="url" autocomplete="off" id="url" placeholder="MP4 o playlist HLS (https://…)" spellcheck="false"><button id="paste">Incolla</button></div>
 </div>
 <h2 id="title"></h2>
 <label for="name">Nome del file</label>
@@ -40,6 +44,7 @@
 <div class="actions" id="tracks" hidden>
 <label>Qualità video<select id="quality"></select></label>
 <label>Lingua audio<select id="language"></select></label>
+<label hidden>Sottotitoli<select id="captions"></select></label>
 </div>
 <p class="hint" id="estimate" role="status"></p>
 <video hidden controls playsinline></video>
@@ -55,12 +60,15 @@
 <button id="clear" hidden>Elimina copia temporanea</button>
 </section>
 </article>
-<aside class="shelf">
+<aside class="shelf" id="downloads">
 <div class="bar"><h2 id="queueTitle">Coda vuota</h2><button id="begin" hidden>Avvia coda</button></div>
+<p class="hint" id="queueHint">Usa “Aggiungi alla coda” per scaricare più video in sequenza.</p>
 <div class="rows" id="pending"></div>
+<div class="storage"><span>Spazio nel browser</span><output id="usage"></output><meter id="disk" min="0" max="1" value="0" hidden></meter></div>
 </aside>
-<aside class="shelf">
-<h2>Libreria locale</h2>
+</div>
+<aside id="library">
+<div class="bar"><h2>Libreria locale</h2><input id="filter" type="search" placeholder="Filtra per titolo" aria-label="Filtra la libreria"></div>
 <p id="libraryStatus" role="status"></p>
 <div class="rows" id="files"></div>
 <details class="settings">
@@ -73,11 +81,18 @@
 <dialog id="viewer" aria-labelledby="viewerName">
 <div class="bar"><h2 id="viewerName"></h2><form method="dialog"><button>Chiudi</button></form></div>
 <video id="localVideo" controls playsinline></video>
-<label for="subtitles">Sottotitoli locali (.vtt)</label>
-<input id="subtitles" type="file" accept=".vtt,text/vtt">
+<div class="bar"><label for="subtitles">Sottotitoli · VTT o SRT</label><a id="exportTrack" hidden download>Salva VTT</a></div>
+<input id="subtitles" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip">
+<p class="hint" id="trackInfo" role="status"></p>
+<div class="actions"><button id="keepTrack" hidden>Conserva in libreria</button><button id="removeTrack" hidden>Elimina sottotitoli</button></div>
 <a class="primary" id="export" download>Salva MP4</a>
 </dialog>
 </main>
+<footer aria-label="Sezioni">
+<a href="#home"><svg viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-7v-7h-4v7H3z"/></svg>Home</a>
+<a href="#downloads"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Coda</a>
+<a href="#library"><svg viewBox="0 0 24 24"><path d="M3 4v16M8 4v16M13 4v16m4-16 4 16"/></svg>Libreria</a>
+</footer>
 <script defer src="hls.min.js"></script>
 <script type="module" src="app.js"></script>
 </body></html>

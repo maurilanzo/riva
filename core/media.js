@@ -1,3 +1,4 @@
+import {captions} from './subtitles.js';
 import {Input, MP4, HLS_FORMATS, UrlSource, BlobSource} from '../mediabunny.min.mjs';
 
 export function filename(title, url, sample = false) {
@@ -22,11 +23,17 @@ export const size = bytes => bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' :
 
 export async function inspect(url) {
   let total = 0;
+  let subtitles = [];
   const signal = AbortSignal.timeout(20000);
   const source = new UrlSource(url, {
     getRetryDelay: () => null,
     fetchFn: async (path, init) => {
       const response = await fetch(path, {...init, signal:AbortSignal.any([signal, init.signal].filter(Boolean))});
+      if (response.ok && !subtitles.length && (/mpegurl/i.test(response.headers.get('Content-Type') || '') ||
+          /\.m3u8?($|[?#])/i.test(response.url)) && Number(response.headers.get('Content-Length')) < 2000000) {
+        const manifest = await response.clone().text().catch(()=>'');
+        subtitles = captions(manifest,response.url);
+      }
       if (response.url === url && !/mpegurl/i.test(response.headers.get('Content-Type') || '') &&
           !/\.m3u8?($|[?#])/i.test(url)) {
         total = Number(response.headers.get('Content-Range')?.split('/')[1] ||
@@ -57,7 +64,7 @@ export async function inspect(url) {
       choices.push({id:track.id, label:height + 'p', seconds, rate, audio,
         primary:track.id === primary.id});
     }
-    return {choices,total:await input.getFormat() === MP4 ? total : 0};
+    return {choices,subtitles,total:await input.getFormat() === MP4 ? total : 0};
   } finally { input.dispose(); }
 }
 

@@ -105,7 +105,7 @@ get('#link').onclick = () => {
   showSearch(false);
 };
 function setBusy(busy) {
-  for (const control of document.querySelectorAll('nav button, #enqueue, #begin, #name, #quality, #language, #analyze, #url, #paste, #watch, #full, #sample')) {
+  for (const control of document.querySelectorAll('nav button, #enqueue, #begin, #name, #quality, #language, #captions, #analyze, #url, #paste, #watch, #full, #sample')) {
     control.disabled = busy;
   }
 }
@@ -297,6 +297,14 @@ get('#catalog form').onsubmit = async event => {
   }
 };
 
+function highlightSection() {
+  for (const link of document.querySelectorAll('footer a')) {
+    if (link.hash === (location.hash || '#home')) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('hashchange',highlightSection);
+highlightSection();
 manager.restore();
 
 if ('serviceWorker' in navigator) {
